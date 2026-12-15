@@ -33,3 +33,6 @@ new/
 *.tmp
 *.bak
 .claude/
+
+# Kaynak PDF (telif)
+Goethe-Zertifikat_B1_Wortliste.pdf

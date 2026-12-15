@@ -1,9 +1,9 @@
-var CACHE = "lid-v1";
+var CACHE = "lid-v2";
 var ASSETS = [
   "./index.html",
   "./app.js",
   "./style.css",
-  "./all_wortliste.json",
+  "./words.json",
   "./manifest.json",
 ];
 
