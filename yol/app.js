@@ -11,6 +11,7 @@
   var ORDER = [];    // bolum sirasi
   var KIND = { n: [], v: [], o: [] };
   var S = loadState();
+  if (window.LID) S.w = LID.w;
   var ses = null;    // aktif oturum
 
   // ---------- Yardimcilar ----------
@@ -48,6 +49,7 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { console.error(e); }
+    if (window.LID) LID.save();
   }
   function speak(text) {
     if (!S.sound || !window.speechSynthesis) return;
@@ -555,9 +557,10 @@
       case "sound": S.sound = el.getAttribute("data-v") === "1"; save(); settings(); break;
       case "export": exportFlags(); break;
       case "reset":
-        if (confirm("Tüm ilerleme silinsin mi? Bu geri alınamaz.")) {
+        if (confirm("Tüm oyunlardaki kelime ilerlemesi silinsin mi? Bu geri alınamaz.")) {
           localStorage.removeItem(KEY);
           S = loadState();
+          if (window.LID) { LID.reset(); S.w = LID.w; }
           S.migrated = true;
           save();
           closeSheet();

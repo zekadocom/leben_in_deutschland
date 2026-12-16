@@ -8,12 +8,13 @@
   var STAGE_N = ["tohum", "filiz", "fidan", "çiçek", "ayçiçeği", "ağaç"];
   var WORDS = [], BYID = {}, ORDER = [], BYK = { n: [], v: [], o: [] };
   var S = load();
+  if (window.LID) S.w = LID.w;
 
   function load() {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.w) return s; } catch (e) {}
     return { w: {}, cursor: 0, sound: true, streak: 0, last: 0, sessions: 0, water: 0, imported: false };
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.LID) LID.save(); }
   function today() { return Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000); }
 
   // Diger oyunlardaki ilerlemeyi bitki olarak al (yalnizca ilk acilista)

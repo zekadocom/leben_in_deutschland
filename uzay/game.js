@@ -6,12 +6,13 @@
   var INT = [0, 1, 3, 7, 16, 35];
   var WORDS = [], BYID = {}, ORDER = [], BYK = { n: [], v: [], o: [] };
   var S = load();
+  if (window.LID) S.w = LID.w;
 
   function load() {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && s.w) return s; } catch (e) {}
     return { best: 0, bestWave: 0, cursor: 0, w: {}, sound: true, runs: 0 };
   }
-  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.LID) LID.save(); }
   function today() { return Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000); }
 
   function $(id) { return document.getElementById(id); }
@@ -90,10 +91,8 @@
     var ids = Object.keys(S.w).map(Number);
     shuffle(ids.filter(function (id) { return S.w[id].k; })).slice(0, Math.ceil(n / 2)).forEach(add);
     shuffle(ids.filter(function (id) { return !S.w[id].k && S.w[id].d <= t; })).slice(0, Math.max(1, Math.floor(n / 4))).forEach(add);
-    while (out.length < n && S.cursor < ORDER.length) {
-      var id = ORDER[S.cursor++];
-      if (!S.w[id]) { S.w[id] = { b: 0, d: t, k: 0, n: 1 }; add(id); }
-    }
+    // Yeni kelimeler: hicbir oyunda henuz gorulmemis olanlar, sabit sirayla
+    for (var c = 0; c < ORDER.length && out.length < n; c++) { if (!S.w[ORDER[c]]) add(ORDER[c]); }
     var guard = 0;
     while (out.length < n && guard++ < 200) add(pick(WORDS).i);
     return out;

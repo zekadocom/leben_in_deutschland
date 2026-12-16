@@ -8,6 +8,7 @@
   var app = document.getElementById("app");
   var W = {}, KIND = { n: [], v: [], o: [] }, ORDER = [], YOL = [];
   var G = load();
+  if (window.LID) G.w = LID.w;
   var B = null;      // aktif savas
   var tick = 0;      // gecikmeli islerin gecerlilik sayaci
 
@@ -84,6 +85,7 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(G)); } catch (e) { console.error(e); }
+    if (window.LID) LID.save();
   }
   function later(ms, fn) {
     var t = tick;

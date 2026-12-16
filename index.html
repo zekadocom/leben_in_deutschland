@@ -42,7 +42,7 @@
     <a class="game" href="uzay/" style="--c:#5FE3FF"><div class="e">🚀</div><div><b>Kelime Uzayı</b><span>Aksiyon: uç, ateş et, doğru kelimeyi vur.</span><em id="i-uzay"></em></div><div class="go">›</div></a>
     <a class="game" href="zindan/" style="--c:#C56BFF"><div class="e">🏰</div><div><b>Kelime Zindanı</b><span>Sıra tabanlı dövüş: canavarlar, eşyalar, boss'lar.</span><em id="i-zindan"></em></div><div class="go">›</div></a>
 
-    <footer>İlerleme bu cihazda saklanır. Bahçe, diğer oyunlarda gördüğün kelimeleri ilk açılışta içeri alır.</footer>
+    <footer>Kelime ilerlemen dört oyunda ortaktır: birinde öğrendiğin ya da bilemediğin kelime diğerlerinde de öyle görünür. İlerleme bu cihazda saklanır.</footer>
 </main>
 <script>
 (function () {
@@ -50,15 +50,14 @@
     function $(id) { return document.getElementById(id); }
     var t = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
     var g = get("lid-garden-v1"), y = get("lid-game-v1"), u = get("lid-space-v1"), z = get("lid-dungeon-v1");
-    var all = {};
-    [y, z, u, g].forEach(function (s) { var w = s.w || {}; Object.keys(w).forEach(function (id) { if (!w[id].n) all[id] = w[id]; }); });
+    var all = {}, shared = get("lid-words-v1").w;
+    if (shared) { Object.keys(shared).forEach(function (id) { if (!shared[id].n) all[id] = shared[id]; }); }
+    else [y, z, u, g].forEach(function (s) { var w = s.w || {}; Object.keys(w).forEach(function (id) { if (!w[id].n) all[id] = w[id]; }); });
     var ids = Object.keys(all), good = 0, due = 0;
     ids.forEach(function (id) { var r = all[id]; if ((r.b || 0) >= 3) good++; if (r.k || r.d <= t) due++; });
     $("s-seen").textContent = ids.length; $("s-good").textContent = good; $("s-due").textContent = due;
-    function n(s) { return Object.keys(s.w || {}).length; }
-    var gd = 0; Object.keys(g.w || {}).forEach(function (id) { var r = g.w[id]; if (r.k || r.d <= t) gd++; });
-    $("i-bahce").textContent = n(g) ? n(g) + " bitki" + (gd ? " · " + gd + " tanesi su bekliyor" : "") : "Yeni";
-    $("i-yol").textContent = n(y) ? n(y) + " kelime · " + (y.xp || 0) + " puan" : "Yeni";
+    $("i-bahce").textContent = g.sessions ? g.sessions + " sulama" + (due ? " · " + due + " bitki su bekliyor" : "") : due ? due + " bitki su bekliyor" : "Yeni";
+    $("i-yol").textContent = y.xp ? y.xp + " puan" : "Yeni";
     $("i-uzay").textContent = u.best ? "Rekor: " + u.best : "Yeni";
     $("i-zindan").textContent = z.best ? "En derin: " + z.best + ". kat · " + (z.gold || 0) + " altın" : "Yeni";
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
