@@ -103,7 +103,19 @@
   }
 
   function levelCount() { return Math.ceil(ORDER.length / LEVEL_SIZE); }
-  function levelWords(n) { return ORDER.slice(n * LEVEL_SIZE, (n + 1) * LEVEL_SIZE); }
+  // Tamamlanmis bolum hep ayni kelimelerle tekrar oynanir. Yeni bolum ise hicbir oyunda
+  // henuz gorulmemis kelimelerden rastgele kurulur; boylece baska oyunda ogrenilenler tekrar gelmez.
+  function levelWords(n) {
+    if (S.lvw && S.lvw[n]) return S.lvw[n].filter(function (id) { return W[id]; });
+    if (S.levels[n]) return ORDER.slice(n * LEVEL_SIZE, (n + 1) * LEVEL_SIZE);
+    var ids = shuffle(ORDER.filter(function (id) { return !S.w[id]; })).slice(0, LEVEL_SIZE);
+    if (ids.length < LEVEL_SIZE) {
+      var weak = Object.keys(S.w).map(Number).filter(function (id) { return W[id]; })
+        .sort(function (a, b) { return S.w[a].b - S.w[b].b || S.w[a].d - S.w[b].d; });
+      weak.forEach(function (id) { if (ids.length < LEVEL_SIZE) ids.push(id); });
+    }
+    return ids;
+  }
   function nextLevel() {
     for (var n = 0; n < levelCount(); n++) if (!S.levels[n]) return n;
     return -1;
@@ -450,12 +462,15 @@
         rec.b = missed ? 1 : Math.min(5, rec.b + 1);
       }
       rec.d = t + INTERVALS[rec.b];
+      rec.k = missed ? 1 : 0;
     });
 
     var stars = 0;
     if (ses.mode === "level") {
       stars = mistakes <= 1 ? 3 : mistakes <= 4 ? 2 : 1;
       S.levels[ses.n] = Math.max(S.levels[ses.n] || 0, stars);
+      S.lvw = S.lvw || {};
+      if (!S.lvw[ses.n]) S.lvw[ses.n] = ses.ids.slice();
     }
     var gained = ses.correct + (ses.mode === "level" ? 10 : 5);
     S.xp += gained;
