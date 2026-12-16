@@ -63,9 +63,9 @@
   // ---------- Veri ----------
   function init() {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("sw.js").catch(function (e) { console.error(e); });
+      navigator.serviceWorker.register("../sw.js").catch(function (e) { console.error(e); });
     }
-    fetch("words.json").then(function (r) {
+    fetch("../words.json").then(function (r) {
       if (!r.ok) throw new Error("words.json yüklenemedi");
       return r.json();
     }).then(function (data) {
@@ -149,9 +149,7 @@
         ' kelimenin tekrar zamanı geldi</span></button>';
     }
 
-    h += '<a class="btn ghost" href="bahce/">🌻 Kelime Bahçesi<span class="sub">Sakin oyun: bilemediklerini sula, büyüt</span></a>';
-    h += '<a class="btn ghost" href="zindan/">🏰 Kelime Zindanı<span class="sub">Oyun modu: kelimelerle dövüş</span></a>';
-    h += '<a class="btn ghost" href="uzay/">🚀 Kelime Uzayı<span class="sub">Aksiyon: uç, ateş et, doğru kelimeyi vur</span></a>';
+    h += '<a class="btn ghost" href="../">🏠 Ana sayfa<span class="sub">Diğer oyunlar</span></a>';
 
     var L = levelCount();
     for (var n = 0; n < L; n++) {

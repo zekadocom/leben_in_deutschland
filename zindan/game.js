@@ -176,7 +176,7 @@
       h += '<div class="up"><span class="up-e">' + u.e + '</span><span class="up-t"><b>' + u.n + '</b><i>' + u.d + ' · ' + lv + '/' + u.max + '</i></span>' +
         (full ? '<span class="up-max">TAM</span>' : '<button class="buy" data-act="up" data-id="' + u.id + '"' + (G.gold < cost ? " disabled" : "") + '>🪙 ' + cost + '</button>') + '</div>';
     });
-    h += '</div><div class="row2"><a class="btn ghost small" href="../">← Kelime Yolu</a>' +
+    h += '</div><div class="row2"><a class="btn ghost small" href="../">🏠 Ana sayfa</a>' +
       '<button class="btn ghost small" data-act="sound">Ses: ' + (G.sound ? "Açık" : "Kapalı") + '</button></div>';
     app.className = "";
     app.innerHTML = h;

@@ -1,8 +1,11 @@
-var CACHE = "lid-v5";
+var CACHE = "lid-v6";
 var ASSETS = [
+  "./",
   "./index.html",
-  "./app.js",
-  "./style.css",
+  "./yol/",
+  "./yol/index.html",
+  "./yol/app.js",
+  "./yol/style.css",
   "./words.json",
   "./manifest.json",
   "./zindan/",

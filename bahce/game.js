@@ -401,7 +401,7 @@
         '<li>Duvardan sektirerek vurmak ve seri yapmak fazladan su verir.</li><li>Bilemediğin kelime solar ve ertesi gün ilk o gelir.</li></ul></div>';
     }
     h += '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
-      '<a class="btn ghost small" href="../">Kelime Yolu</a><a class="btn ghost small" href="../uzay/">Uzay</a></div>';
+      '<a class="btn ghost small" href="../">🏠 Ana sayfa</a><a class="btn ghost small" href="../uzay/">Uzay</a></div>';
     showOv(h);
   }
 

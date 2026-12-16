@@ -585,7 +585,7 @@
       '<li>Kırmızı dronlardan ve turuncu mermilerden kaç; dronları vurmak puan verir.</li>' +
       '<li>Her 3. dalgada boss gelir: kalkanı yalnızca doğru kapsül kırar.</li></ul></div>' +
       '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
-      '<a class="btn ghost small" href="../">Kelime Yolu</a><a class="btn ghost small" href="../bahce/">Bahçe</a></div>');
+      '<a class="btn ghost small" href="../">🏠 Ana sayfa</a><a class="btn ghost small" href="../bahce/">Bahçe</a></div>');
   }
 
   function brief(msg) {

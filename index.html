@@ -2,19 +2,67 @@
 <html lang="tr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Kelimeler">
-    <meta name="theme-color" content="#F4F5FB" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#12131A" media="(prefers-color-scheme: dark)">
-    <title>Kelime Yolu · B1 Almanca</title>
+    <meta name="theme-color" content="#10131F">
+    <title>Almanca B1 Kelime</title>
     <link rel="manifest" href="manifest.json">
-    <link rel="stylesheet" href="style.css">
+    <style>
+        :root { --bg: #10131F; --card: #1A1F33; --line: #2C3454; --ink: #F1F3FB; --muted: #9AA3C2; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        html, body { margin: 0; min-height: 100%; }
+        body { background: radial-gradient(120% 70% at 50% 0%, #1E2545 0%, var(--bg) 65%) fixed var(--bg); color: var(--ink); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 540px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 22px) 16px calc(env(safe-area-inset-bottom) + 28px); }
+        h1 { margin: 0; font-size: 28px; letter-spacing: -.01em; }
+        .lead { margin: 4px 0 18px; color: var(--muted); }
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 12px 6px; margin-bottom: 18px; font-size: 12px; color: var(--muted); }
+        .stats b { display: block; font-size: 22px; color: var(--ink); }
+        a.game { display: grid; grid-template-columns: 58px 1fr auto; column-gap: 12px; align-items: center; padding: 14px; margin-bottom: 12px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); border-left: 5px solid var(--c); color: inherit; text-decoration: none; box-shadow: 0 5px 0 #0A0C16; transition: transform .06s; }
+        a.game:active { transform: translateY(3px); box-shadow: 0 2px 0 #0A0C16; }
+        .e { font-size: 40px; text-align: center; line-height: 1; }
+        .game b { font-size: 18px; display: block; }
+        .game span { font-size: 13px; color: var(--muted); display: block; }
+        .game em { font-style: normal; font-size: 12px; font-weight: 700; color: var(--c); display: block; margin-top: 3px; }
+        .go { font-size: 22px; color: var(--muted); }
+        .tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--c); color: #0B1F17; margin-left: 6px; vertical-align: middle; }
+        footer { margin-top: 18px; font-size: 12px; color: var(--muted); text-align: center; }
+    </style>
 </head>
 <body>
-    <div id="app"><div class="loading">Yükleniyor…</div></div>
-    <script src="app.js"></script>
+<main>
+    <h1>Almanca B1 Kelime</h1>
+    <p class="lead">2889 kelime, dört farklı çalışma yolu. Birini seç.</p>
+    <div class="stats"><div><b id="s-seen">0</b>görülen kelime</div><div><b id="s-good">0</b>iyi bilinen</div><div><b id="s-due">0</b>tekrar bekleyen</div></div>
+
+    <a class="game" href="bahce/" style="--c:#7FE0A0"><div class="e">🌻</div><div><b>Kelime Bahçesi<i class="tag">Önerilen</i></b><span>Sakin, süresiz. Bilemediklerini sapanla sula, büyüt.</span><em id="i-bahce"></em></div><div class="go">›</div></a>
+    <a class="game" href="yol/" style="--c:#8B9BFF"><div class="e">🗺️</div><div><b>Kelime Yolu</b><span>10 kelimelik bölümler, karışık alıştırmalar.</span><em id="i-yol"></em></div><div class="go">›</div></a>
+    <a class="game" href="uzay/" style="--c:#5FE3FF"><div class="e">🚀</div><div><b>Kelime Uzayı</b><span>Aksiyon: uç, ateş et, doğru kelimeyi vur.</span><em id="i-uzay"></em></div><div class="go">›</div></a>
+    <a class="game" href="zindan/" style="--c:#C56BFF"><div class="e">🏰</div><div><b>Kelime Zindanı</b><span>Sıra tabanlı dövüş: canavarlar, eşyalar, boss'lar.</span><em id="i-zindan"></em></div><div class="go">›</div></a>
+
+    <footer>İlerleme bu cihazda saklanır. Bahçe, diğer oyunlarda gördüğün kelimeleri ilk açılışta içeri alır.</footer>
+</main>
+<script>
+(function () {
+    function get(k) { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch (e) { return {}; } }
+    function $(id) { return document.getElementById(id); }
+    var t = Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
+    var g = get("lid-garden-v1"), y = get("lid-game-v1"), u = get("lid-space-v1"), z = get("lid-dungeon-v1");
+    var all = {};
+    [y, z, u, g].forEach(function (s) { var w = s.w || {}; Object.keys(w).forEach(function (id) { if (!w[id].n) all[id] = w[id]; }); });
+    var ids = Object.keys(all), good = 0, due = 0;
+    ids.forEach(function (id) { var r = all[id]; if ((r.b || 0) >= 3) good++; if (r.k || r.d <= t) due++; });
+    $("s-seen").textContent = ids.length; $("s-good").textContent = good; $("s-due").textContent = due;
+    function n(s) { return Object.keys(s.w || {}).length; }
+    var gd = 0; Object.keys(g.w || {}).forEach(function (id) { var r = g.w[id]; if (r.k || r.d <= t) gd++; });
+    $("i-bahce").textContent = n(g) ? n(g) + " bitki" + (gd ? " · " + gd + " tanesi su bekliyor" : "") : "Yeni";
+    $("i-yol").textContent = n(y) ? n(y) + " kelime · " + (y.xp || 0) + " puan" : "Yeni";
+    $("i-uzay").textContent = u.best ? "Rekor: " + u.best : "Yeni";
+    $("i-zindan").textContent = z.best ? "En derin: " + z.best + ". kat · " + (z.gold || 0) + " altın" : "Yeni";
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+})();
+</script>
 </body>
 </html>
