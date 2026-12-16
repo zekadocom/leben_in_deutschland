@@ -1,10 +1,22 @@
-var CACHE = "lid-v2";
+var CACHE = "lid-v5";
 var ASSETS = [
   "./index.html",
   "./app.js",
   "./style.css",
   "./words.json",
   "./manifest.json",
+  "./zindan/",
+  "./zindan/index.html",
+  "./zindan/game.js",
+  "./zindan/style.css",
+  "./uzay/",
+  "./uzay/index.html",
+  "./uzay/game.js",
+  "./uzay/style.css",
+  "./bahce/",
+  "./bahce/index.html",
+  "./bahce/game.js",
+  "./bahce/style.css",
 ];
 
 self.addEventListener("install", function (event) {
