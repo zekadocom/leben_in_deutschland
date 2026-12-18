@@ -1,4 +1,4 @@
-var CACHE = "lid-v8";
+var CACHE = "lid-v9";
 var ASSETS = [
   "./",
   "./index.html",
@@ -17,6 +17,10 @@ var ASSETS = [
   "./uzay/index.html",
   "./uzay/game.js",
   "./uzay/style.css",
+  "./kart/",
+  "./kart/index.html",
+  "./kart/game.js",
+  "./kart/style.css",
   "./bahce/",
   "./bahce/index.html",
   "./bahce/game.js",

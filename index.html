@@ -34,15 +34,16 @@
 <body>
 <main>
     <h1>Almanca B1 Kelime</h1>
-    <p class="lead">2889 kelime, dört farklı çalışma yolu. Birini seç.</p>
+    <p class="lead">2889 kelime, beş farklı çalışma yolu. Birini seç.</p>
     <div class="stats"><div><b id="s-seen">0</b>görülen kelime</div><div><b id="s-good">0</b>iyi bilinen</div><div><b id="s-due">0</b>tekrar bekleyen</div></div>
 
     <a class="game" href="bahce/" style="--c:#7FE0A0"><div class="e">🌻</div><div><b>Kelime Bahçesi<i class="tag">Önerilen</i></b><span>Sakin, süresiz. Bilemediklerini sapanla sula, büyüt.</span><em id="i-bahce"></em></div><div class="go">›</div></a>
+    <a class="game" href="kart/" style="--c:#FFC24B"><div class="e">⚡</div><div><b>Hızlı Kartlar<i class="tag">Hızlı</i></b><span>Kaydır geç: bildiğini sağa, bilmediğini sola. Tur başı 20 kart.</span><em id="i-kart"></em></div><div class="go">›</div></a>
     <a class="game" href="yol/" style="--c:#8B9BFF"><div class="e">🗺️</div><div><b>Kelime Yolu</b><span>10 kelimelik bölümler, karışık alıştırmalar.</span><em id="i-yol"></em></div><div class="go">›</div></a>
     <a class="game" href="uzay/" style="--c:#5FE3FF"><div class="e">🚀</div><div><b>Kelime Uzayı</b><span>Aksiyon: uç, ateş et, doğru kelimeyi vur.</span><em id="i-uzay"></em></div><div class="go">›</div></a>
     <a class="game" href="zindan/" style="--c:#C56BFF"><div class="e">🏰</div><div><b>Kelime Zindanı</b><span>Sıra tabanlı dövüş: canavarlar, eşyalar, boss'lar.</span><em id="i-zindan"></em></div><div class="go">›</div></a>
 
-    <footer>Kelime ilerlemen dört oyunda ortaktır: birinde öğrendiğin ya da bilemediğin kelime diğerlerinde de öyle görünür. İlerleme bu cihazda saklanır.</footer>
+    <footer>Kelime ilerlemen tüm oyunlarda ortaktır: birinde öğrendiğin ya da bilemediğin kelime diğerlerinde de öyle görünür. İlerleme bu cihazda saklanır.</footer>
 </main>
 <script>
 (function () {
@@ -57,6 +58,8 @@
     ids.forEach(function (id) { var r = all[id]; if ((r.b || 0) >= 3) good++; if (r.k || r.d <= t) due++; });
     $("s-seen").textContent = ids.length; $("s-good").textContent = good; $("s-due").textContent = due;
     $("i-bahce").textContent = g.sessions ? g.sessions + " sulama" + (due ? " · " + due + " bitki su bekliyor" : "") : due ? due + " bitki su bekliyor" : "Yeni";
+    var kk = get("lid-cards-v1");
+    $("i-kart").textContent = kk.total ? kk.total + " kart" + (kk.streak ? " · 🔥" + kk.streak + " gün" : "") : "Yeni";
     $("i-yol").textContent = y.xp ? y.xp + " puan" : "Yeni";
     $("i-uzay").textContent = u.best ? "Rekor: " + u.best : "Yeni";
     $("i-zindan").textContent = z.best ? "En derin: " + z.best + ". kat · " + (z.gold || 0) + " altın" : "Yeni";
