@@ -87,3 +87,5 @@ footer.one { grid-template-columns: 1fr; }
 .has-pic .ex { margin-top: 10px; padding-top: 8px; font-size: 14px; }
 .row3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .card.timing .back::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--bad); transform-origin: left; animation: drain 1.5s linear forwards; }
+.pic.emo { display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, #3A3358, #1A1726); }
+.pic.emo span { font-size: 64px; line-height: 1; letter-spacing: 4px; filter: drop-shadow(0 4px 10px rgba(0,0,0,.4)); }

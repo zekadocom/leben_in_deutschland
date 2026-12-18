@@ -12,16 +12,27 @@
 
   // ---------- Gorseller ----------
   // images.json: somut isimler icin onceden secilip dogrulanmis Wikipedia gorselleri { id: { u: resim, p: makale } }.
-  var IMG = {};
+  var IMG = {}, EMO = {};
+  function emo(id) { return S.img && EMO[id] ? EMO[id] : null; }
+  function emoHTML(e) { return '<div class="pic emo"><span>' + esc(e) + '</span></div>'; }
   function pic(id) {
     var m = S.img && !S.hide[id] && IMG[id];
     if (!m) return null;
     return { u: /^https?:/.test(m.u) ? m.u : "https://thumb.wikimedia.org/wikipedia/" + m.u, p: "https://de.wikipedia.org/wiki/" + m.p };
   }
   function preload(id) { var im = pic(id); if (im) new Image().src = im.u; }
-  function picHTML(im) {
-    return '<div class="pic"><img src="' + esc(im.u) + '" alt="" onerror="if(this.src.indexOf(\'500px-\')>0){this.src=this.src.replace(\'500px-\',\'330px-\')}else{this.parentNode.parentNode.classList.remove(\'has-pic\');this.parentNode.remove()}"><a class="src" href="' + esc(im.p) + '" target="_blank" rel="noopener">Wikipedia</a><button class="nopic" data-act="nopic">Görsel uymuyor</button></div>';
+  function picHTML(im, id) {
+    return '<div class="pic"><img src="' + esc(im.u) + '" alt="" data-id="' + id + '" onerror="picFail(this)"><a class="src" href="' + esc(im.p) + '" target="_blank" rel="noopener">Wikipedia</a><button class="nopic" data-act="nopic">Görsel uymuyor</button></div>';
   }
+  // fotograf yoksa emoji; fotograf varsa onu goster
+  function visualHTML(id) { var im = pic(id); if (im) return picHTML(im, id); var e = emo(id); return e ? emoHTML(e) : ""; }
+  window.picFail = function (img) {
+    if (img.src.indexOf("500px-") > 0) { img.src = img.src.replace("500px-", "330px-"); return; }
+    var box = img.parentNode, e = emo(+img.getAttribute("data-id"));
+    if (e) box.outerHTML = emoHTML(e);
+    else { box.parentNode.classList.remove("has-pic"); box.remove(); }
+  };
+
 
   function load() {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === "object") return s; } catch (e) {}
@@ -159,8 +170,13 @@
   }
   function tapCard() {
     if (busy) return;
-    if (state === "front") { state = "peek"; flip(); buttons(); }
-    else advance(1);
+    if (state === "front") { state = "peek"; flip(); }
+    else if (state === "peek") {
+      // cevaba bakip tekrar dokununca kart geri doner; karar ✓ / ✗ ile verilir
+      state = "front";
+      var c = document.querySelector(".card"); if (c) c.classList.remove("flipped");
+    }
+    else advance(1); // cevabin kisa gosterildigi anda dokunmak hemen gecirir
   }
   function advance(dir) {
     if (busy) return;
@@ -194,12 +210,13 @@
       back = '<div class="q">' + esc(shortTr(w.t)) + '</div><div class="ans">' + esc(w.w) + '</div>';
     }
     var im = pic(it.id);
-    if (im) back = picHTML(im) + back;
+    var vis = visualHTML(it.id);
+    if (vis) back = vis + back;
     if (w.d !== w.w) back += '<div class="forms">' + esc(w.d) + '</div>';
     if (ex) back += '<div class="ex">' + hi(ex) + '<i>' + esc(ex[1]) + '</i></div>';
     $("deck").innerHTML = '<div class="card enter" id="card"><div class="inner">' +
       '<div class="face front">' + tag + '<span class="dir">' + (it.dir === "de" ? "DE → TR" : "TR → DE") + '</span>' + front + '<div class="hint">Dokun: çevir · Sağa: biliyorum · Sola: bilmiyorum</div></div>' +
-      '<div class="face back' + (im ? ' has-pic' : '') + '">' + tag + back + '<button class="say" data-act="say">🔊</button></div>' +
+      '<div class="face back' + (vis ? ' has-pic' : '') + '">' + tag + back + '<button class="say" data-act="say">🔊</button></div>' +
       '</div><div class="stamp yes">BİLİYORUM</div><div class="stamp no">BİLMİYORUM</div></div>';
     bindCard();
     buttons();
@@ -272,7 +289,7 @@
       '<li><b>Bilmiyorsan</b> sola kaydır ya da ✗: cevap bir an görünür, kart kendiliğinden geçer. Dokunursan hemen geçer.</li>' +
       '<li>Emin değilsen önce karta dokunup cevaba bak, sonra karar ver.</li>' +
       '<li>Bilemediğin kart birkaç kart sonra tekrar gelir. İyi bildiklerin günler sonra.</li>' +
-      '<li>Somut isimlerde kartın arkasında Wikipedia\'dan bir görsel çıkar. Uymayanı tek dokunuşla kaldırabilirsin.</li>' +
+      '<li>Kartın arkasında bir görsel çıkar: mümkünse Wikipedia fotoğrafı, değilse anlamı çağrıştıran bir emoji. Uymayanı tek dokunuşla kaldırabilirsin.</li>' +
       '<li>İlerleme diğer oyunlarla ortaktır.</li></ul></div>' +
       '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
       '<button class="btn ghost small" data-act="img">' + (S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı") + '</button>' +
@@ -310,7 +327,12 @@
     else if (act === "no") dontKnow();
     else if (act === "say") { var w = BYID[cur.id]; speak(w.b || w.w, true); }
     else if (act === "img") { S.img = !S.img; save(); el.textContent = S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı"; }
-    else if (act === "nopic") { S.hide[cur.id] = 1; save(); var pp = el.closest(".pic"); if (pp) pp.remove(); var bk = document.querySelector(".back"); if (bk) bk.classList.remove("has-pic"); }
+    else if (act === "nopic") {
+      S.hide[cur.id] = 1; save();
+      var pp = el.closest(".pic"), e = emo(cur.id);
+      if (pp && e) pp.outerHTML = emoHTML(e);
+      else { if (pp) pp.remove(); var bk = document.querySelector(".back"); if (bk) bk.classList.remove("has-pic"); }
+    }
     else if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı"; }
   });
   $("x").addEventListener("click", function () { menu(); });
@@ -331,6 +353,7 @@
     WORDS.forEach(function (w) { BYID[w.i] = w; });
     menu();
     fetch("images.json").then(function (r) { return r.ok ? r.json() : {}; }).then(function (m) { IMG = m || {}; }).catch(function () {});
+    fetch("emoji.json").then(function (r) { return r.ok ? r.json() : {}; }).then(function (m) { EMO = m || {}; }).catch(function () {});
 
   }).catch(function () { showOv("<h2>Kelimeler yüklenemedi</h2><p>İnternet bağlantını kontrol edip sayfayı yenile.</p>"); });
 })();
