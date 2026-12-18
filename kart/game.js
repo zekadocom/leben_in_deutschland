@@ -7,6 +7,21 @@
   var WORDS = [], BYID = {}, ORDER = [];
   var S = load();
   var WM = window.LID ? LID.w : (S.w = S.w || {});
+  if (S.img === undefined) S.img = true;
+  S.hide = S.hide || {};
+
+  // ---------- Gorseller ----------
+  // images.json: somut isimler icin onceden secilip dogrulanmis Wikipedia gorselleri { id: { u: resim, p: makale } }.
+  var IMG = {};
+  function pic(id) {
+    var m = S.img && !S.hide[id] && IMG[id];
+    if (!m) return null;
+    return { u: /^https?:/.test(m.u) ? m.u : "https://thumb.wikimedia.org/wikipedia/" + m.u, p: "https://de.wikipedia.org/wiki/" + m.p };
+  }
+  function preload(id) { var im = pic(id); if (im) new Image().src = im.u; }
+  function picHTML(im) {
+    return '<div class="pic"><img src="' + esc(im.u) + '" alt="" onerror="if(this.src.indexOf(\'500px-\')>0){this.src=this.src.replace(\'500px-\',\'330px-\')}else{this.parentNode.parentNode.classList.remove(\'has-pic\');this.parentNode.remove()}"><a class="src" href="' + esc(im.p) + '" target="_blank" rel="noopener">Wikipedia</a><button class="nopic" data-act="nopic">Görsel uymuyor</button></div>';
+  }
 
   function load() {
     try { var s = JSON.parse(localStorage.getItem(KEY)); if (s && typeof s === "object") return s; } catch (e) {}
@@ -178,14 +193,19 @@
       front = '<div class="q">Almancası?</div><div class="' + (w.t.length > 22 ? "mid" : "big") + '">' + esc(shortTr(w.t)) + '</div>';
       back = '<div class="q">' + esc(shortTr(w.t)) + '</div><div class="ans">' + esc(w.w) + '</div>';
     }
+    var im = pic(it.id);
+    if (im) back = picHTML(im) + back;
     if (w.d !== w.w) back += '<div class="forms">' + esc(w.d) + '</div>';
     if (ex) back += '<div class="ex">' + hi(ex) + '<i>' + esc(ex[1]) + '</i></div>';
     $("deck").innerHTML = '<div class="card enter" id="card"><div class="inner">' +
       '<div class="face front">' + tag + '<span class="dir">' + (it.dir === "de" ? "DE → TR" : "TR → DE") + '</span>' + front + '<div class="hint">Dokun: çevir · Sağa: biliyorum · Sola: bilmiyorum</div></div>' +
-      '<div class="face back">' + tag + back + '<button class="say" data-act="say">🔊</button></div>' +
+      '<div class="face back' + (im ? ' has-pic' : '') + '">' + tag + back + '<button class="say" data-act="say">🔊</button></div>' +
       '</div><div class="stamp yes">BİLİYORUM</div><div class="stamp no">BİLMİYORUM</div></div>';
     bindCard();
     buttons();
+    // siradaki kartin gorselini onceden yukle
+    if (Q[0]) preload(Q[0].id);
+    if (Q[1]) preload(Q[1].id);
   }
   function buttons() {
     var f = $("btns"), h;
@@ -252,8 +272,10 @@
       '<li><b>Bilmiyorsan</b> sola kaydır ya da ✗: cevap bir an görünür, kart kendiliğinden geçer. Dokunursan hemen geçer.</li>' +
       '<li>Emin değilsen önce karta dokunup cevaba bak, sonra karar ver.</li>' +
       '<li>Bilemediğin kart birkaç kart sonra tekrar gelir. İyi bildiklerin günler sonra.</li>' +
+      '<li>Somut isimlerde kartın arkasında Wikipedia\'dan bir görsel çıkar. Uymayanı tek dokunuşla kaldırabilirsin.</li>' +
       '<li>İlerleme diğer oyunlarla ortaktır.</li></ul></div>' +
-      '<div class="row2"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
+      '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
+      '<button class="btn ghost small" data-act="img">' + (S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı") + '</button>' +
       '<a class="btn ghost small" href="../">🏠 Ana sayfa</a></div>');
   }
 
@@ -287,6 +309,8 @@
     else if (act === "yes") know();
     else if (act === "no") dontKnow();
     else if (act === "say") { var w = BYID[cur.id]; speak(w.b || w.w, true); }
+    else if (act === "img") { S.img = !S.img; save(); el.textContent = S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı"; }
+    else if (act === "nopic") { S.hide[cur.id] = 1; save(); var pp = el.closest(".pic"); if (pp) pp.remove(); var bk = document.querySelector(".back"); if (bk) bk.classList.remove("has-pic"); }
     else if (act === "sound") { S.sound = !S.sound; save(); el.textContent = S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı"; }
   });
   $("x").addEventListener("click", function () { menu(); });
@@ -306,5 +330,7 @@
     WORDS = d.words; ORDER = d.order;
     WORDS.forEach(function (w) { BYID[w.i] = w; });
     menu();
+    fetch("images.json").then(function (r) { return r.ok ? r.json() : {}; }).then(function (m) { IMG = m || {}; }).catch(function () {});
+
   }).catch(function () { showOv("<h2>Kelimeler yüklenemedi</h2><p>İnternet bağlantını kontrol edip sayfayı yenile.</p>"); });
 })();
