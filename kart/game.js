@@ -94,7 +94,6 @@
     var it = cur, t = today(), r = WM[it.id];
     if (!it.graded) {
       it.graded = true; ses.done++;
-      it.prev = r ? { b: r.b, d: r.d, k: r.k } : null;
       if (know) {
         ses.first++;
         if (!r) r = WM[it.id] = { b: 3, d: 0, k: 0 };
@@ -122,30 +121,26 @@
     hud();
   }
 
-  // "Biliyorum" dedikten sonra cevap yanlis cikarsa
-  function undo() {
-    var it = cur, r = WM[it.id];
-    if (!it.graded || it.wrong) return;
-    if (it.prev) { r.b = it.prev.b; r.d = it.prev.d; r.k = it.prev.k; } else delete WM[it.id];
-    it.graded = false; ses.done--; ses.first--; ses.n--; S.total--; ses.combo = 0;
-    grade(false);
-  }
-
   // ---------- Kullanici eylemleri ----------
+  // Biliyorum: kart cevrilmeden hemen gecer.
+  // Bilmiyorum: cevaba zaten baktiysan hemen gecer; bakmadiysan cevap kisa bir an gorunur ve kendiliginden gecer.
+  var LEARN_MS = 1500;
   function know() {
     if (busy) return;
-    if (state === "front") {
-      grade(true); state = "ok"; flip(); buttons();
-      var tk = token;
-      setTimeout(function () { if (tk === token && state === "ok") advance(1); }, 900);
-    } else if (state === "peek") { grade(true); advance(1); }
-    else advance(1);
+    if (state === "front" || state === "peek") grade(true);
+    advance(1);
   }
   function dontKnow() {
     if (busy) return;
-    if (state === "front" || state === "peek") { grade(false); state = "learn"; flip(); buttons(); }
-    else if (state === "ok") { undo(); state = "learn"; buttons(); }
-    else advance(-1);
+    if (state === "peek") { grade(false); return advance(-1); }
+    if (state === "front") {
+      grade(false); state = "learn"; flip();
+      var c = document.querySelector(".card"); if (c) c.classList.add("timing");
+      var tk = token;
+      setTimeout(function () { if (tk === token && state === "learn") advance(-1); }, LEARN_MS);
+      return;
+    }
+    advance(-1);
   }
   function tapCard() {
     if (busy) return;
@@ -194,11 +189,9 @@
   }
   function buttons() {
     var f = $("btns"), h;
-    if (state === "front" || state === "peek") h = '<button class="b no" data-act="no">✗ Bilmiyorum</button><button class="b yes" data-act="yes">✓ Biliyorum</button>';
-    else if (state === "ok") h = '<button class="b no" data-act="no">↩ Yanılmışım</button><button class="b go timer" data-act="yes">Sonraki →</button>';
-    else h = '<button class="b go" data-act="yes">Sonraki →</button>';
-    f.className = state === "learn" ? "one" : "";
-    f.innerHTML = h;
+    h = '<button class="b no" data-act="no">✗ Bilmiyorum</button><button class="b yes" data-act="yes">✓ Biliyorum</button>';
+    f.className = "";
+    if (f.innerHTML !== h) f.innerHTML = h;
   }
   function hud() {
     if (!ses) return;
@@ -232,7 +225,7 @@
       if (!down) return;
       down = false;
       yes.style.opacity = 0; no.style.opacity = 0;
-      if (dx > 85) { if (state === "front") { grade(true); return advance(1); } return know(); }
+      if (dx > 85) return know();
       if (dx < -85) return dontKnow();
       c.style.transition = "transform .18s"; c.style.transform = "";
       if (!moved) tapCard();
@@ -255,9 +248,9 @@
       '<div class="panel"><div class="trio"><div><b>' + p.ids.length + '</b>görülen</div><div><b>' + good + '</b>iyi bilinen</div><div><b>' + wait + '</b>tekrar bekleyen</div></div>' +
       (S.streak ? '<p style="margin:8px 0 0;font-size:13px;text-align:center">🔥 ' + S.streak + ' günlük seri · toplam ' + S.total + ' kart</p>' : '') + '</div>' +
       '<div class="panel"><div class="p-title">Nasıl oynanır</div><ul class="how">' +
-      '<li><b>Biliyorsan</b> sağa kaydır: kart hemen geçer. ✓ düğmesine basarsan cevap bir an görünür.</li>' +
-      '<li><b>Bilmiyorsan</b> sola kaydır ya da ✗: cevap örnek cümleyle açılır.</li>' +
-      '<li>Emin değilsen karta dokun, cevaba bak, sonra karar ver.</li>' +
+      '<li><b>Biliyorsan</b> sağa kaydır ya da ✓: kart hemen geçer.</li>' +
+      '<li><b>Bilmiyorsan</b> sola kaydır ya da ✗: cevap bir an görünür, kart kendiliğinden geçer. Dokunursan hemen geçer.</li>' +
+      '<li>Emin değilsen önce karta dokunup cevaba bak, sonra karar ver.</li>' +
       '<li>Bilemediğin kart birkaç kart sonra tekrar gelir. İyi bildiklerin günler sonra.</li>' +
       '<li>İlerleme diğer oyunlarla ortaktır.</li></ul></div>' +
       '<div class="row2"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +

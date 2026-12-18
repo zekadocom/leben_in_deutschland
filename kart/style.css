@@ -76,3 +76,4 @@ footer.one { grid-template-columns: 1fr; }
 .wrow span { flex: 1; }
 .wrow em { flex: 1; text-align: right; font-style: normal; color: var(--muted); }
 .stat { font-size: 44px; font-weight: 900; color: var(--amber); font-variant-numeric: tabular-nums; }
+.card.timing .back::after { content: ""; position: absolute; left: 0; bottom: 0; height: 5px; width: 100%; background: var(--bad); transform-origin: left; animation: drain 1.5s linear forwards; }
