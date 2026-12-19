@@ -3,12 +3,19 @@
 
   // ---------- Veri ve kayit ----------
   // Kelime ilerlemesi ortak kayitta (store.js / LID); burada yalnizca oyuna ozel istatistik tutulur.
-  var KEY = "lid-cards-v1", INT = [0, 1, 3, 7, 16, 35], SIZE = 20;
+  var KEY = "lid-cards-v1", INT = [0, 1, 3, 7, 16, 35];
+  // Bilinemeyen kelime kac kart sonra tekrar gelsin (iki adim dogru bilinince ertesi gune birakilir)
+  var STEPS = [3, 12];
+  var PLAN_DAYS = 60;
   var WORDS = [], BYID = {}, ORDER = [];
   var S = load();
   var WM = window.LID ? LID.w : (S.w = S.w || {});
   if (S.img === undefined) S.img = true;
   S.hide = S.hide || {};
+  S.learn = S.learn || {};   // ogrenilmekte olan kelimeler: { id: { step, at } }, "at" = S.cnt sayacina gore
+  S.cnt = S.cnt || 0;        // simdiye kadar cevaplanan toplam kart (kart sirasi icin saat)
+  S.recent = S.recent || [];
+  var DAY_SHIFT = 0;         // yalnizca test/simulasyon icin
 
   // ---------- Gorseller ----------
   // images.json: somut isimler icin onceden secilip dogrulanmis Wikipedia gorselleri { id: { u: resim, p: makale } }.
@@ -39,7 +46,7 @@
     return { sound: true, total: 0, best: 0, streak: 0, last: 0, sessions: 0 };
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.LID) LID.save(); }
-  function today() { return Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000); }
+  function today() { return Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000) + DAY_SHIFT; }
   function $(id) { return document.getElementById(id); }
   function shuffle(a) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -67,40 +74,99 @@
   }
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
 
-  // ---------- Deste kurma ----------
-  // Once bilinemeyenler ve tekrar zamani gelenler; kalan yer hic gorulmemis kelimelerle dolar.
-  function pools() {
-    var t = today(), ids = Object.keys(WM).map(Number).filter(function (id) { return BYID[id]; });
-    var wilt = ids.filter(function (id) { return WM[id].k; });
-    var due = ids.filter(function (id) { return !WM[id].k && WM[id].d <= t; })
-      .sort(function (a, b) { return WM[a].d - WM[b].d || WM[a].b - WM[b].b; });
-    return { ids: ids, wilt: wilt, due: due };
+  // ---------- Kesintisiz akis ----------
+  // Deste yok: her kartta "simdi en cok hangi kelimeye ihtiyac var" sorusuna gore secilir.
+  // 1) ogrenilmekte olup sirasi gelenler  2) tekrar zamani gelenler / bilinemeyenler
+  // 3) gunluk kotadan yeni kelimeler (tekrarlarin arasina serpistirilir)
+  // 4) hepsi bittiyse: en uzun suredir gorulmeyen, en zayif kelimelerle ek tekrar
+  function seenIds() { return Object.keys(WM).map(Number).filter(function (id) { return BYID[id]; }); }
+  function unseenIds() { return ORDER.filter(function (id) { return !WM[id] && BYID[id]; }); }
+  function dueIds(excl) {
+    var t = today();
+    return seenIds().filter(function (id) { var r = WM[id]; return !S.learn[id] && !excl[id] && r.d <= t; })
+      .sort(function (a, b) { var x = WM[a], y = WM[b]; return (y.k || 0) - (x.k || 0) || x.d - y.d || x.b - y.b; });
   }
-  function build() {
-    var p = pools(), rev = shuffle(p.wilt).concat(p.due);
-    var nNew = rev.length >= SIZE ? 4 : rev.length >= 12 ? 6 : SIZE - rev.length;
-    var reviews = rev.slice(0, SIZE - nNew);
-    var unseen = shuffle(ORDER.filter(function (id) { return !WM[id] && BYID[id]; })).slice(0, SIZE - reviews.length);
-    var ids = reviews.concat(unseen);
-    if (ids.length < SIZE) {
-      p.ids.filter(function (id) { return ids.indexOf(id) < 0; })
-        .sort(function (a, b) { return WM[a].d - WM[b].d; })
-        .slice(0, SIZE - ids.length).forEach(function (id) { ids.push(id); });
+  function planEnd() { if (!S.planEnd) S.planEnd = today() + PLAN_DAYS - 1; return S.planEnd; }
+  function newDay() {
+    var t = today();
+    if (S.day && S.day.d === t) return;
+    // son hafta pekistirmeye kalsin diye yeni kelimeler bitisten 7 gun once bitecek sekilde dagitilir
+    var unseen = unseenIds().length, span = planEnd() - t + 1, left = Math.max(1, span > 14 ? span - 7 : span);
+    var quota = Math.ceil(unseen / left), backlog = dueIds({}).length;
+    if (backlog > 200) quota = Math.ceil(quota / 3); else if (backlog > 100) quota = Math.ceil(quota * 0.6);
+    S.day = { d: t, quota: Math.min(quota, unseen), nNew: 0, n: 0, ok: 0, goal: false };
+    Object.keys(S.learn).forEach(function (id) { S.learn[id].n = 1; }); // yeni gunde gosterim sayaci sifirlanir
+  }
+  function excl() { var e = {}; S.recent.forEach(function (id) { e[id] = 1; }); if (cur) e[cur.id] = 1; return e; }
+  function mk(id, kind) {
+    var r = WM[id], dir = r && !r.k && r.b >= 3 && kind !== "learn" && Math.random() < 0.4 ? "tr" : "de";
+    return { id: id, dir: dir, kind: kind };
+  }
+  function remaining() {
+    var ex = {}, due = dueIds(ex).length;
+    return { due: due, learn: Object.keys(S.learn).length, fresh: Math.max(0, S.day.quota - S.day.nNew) };
+  }
+  function pick() {
+    newDay();
+    var ex = excl(), c = S.cnt;
+    var L = Object.keys(S.learn).map(Number).filter(function (id) { return BYID[id] && !ex[id]; })
+      .sort(function (a, b) { return S.learn[a].at - S.learn[b].at; });
+    if (L.length && S.learn[L[0]].at <= c) return mk(L[0], "learn");
+    var due = dueIds(ex), fresh = S.day.quota - S.day.nNew;
+    if (fresh > 0 && (!due.length || Math.random() < fresh / (fresh + due.length))) {
+      var un = unseenIds();
+      if (un.length) return mk(un[Math.floor(Math.random() * un.length)], "new");
     }
-    return shuffle(ids).map(function (id) {
-      var r = WM[id], dir = r && !r.k && r.b >= 3 && Math.random() < 0.4 ? "tr" : "de";
-      return { id: id, dir: dir, kind: !r ? "new" : r.k ? "wilt" : "due", shows: 0, graded: false, wrong: false };
-    });
+    if (due.length) return mk(due[0], WM[due[0]].k ? "wilt" : "due");
+    if (L.length) return mk(L[0], "learn"); // kotada is kalmadiysa ogrenilenleri biraz erken getir
+    // gunun plani bitti: yarisi yeni kelime (plan oneden gitsin), yarisi ek tekrar
+    var un0 = unseenIds();
+    if (un0.length && Math.random() < 0.5) return mk(un0[Math.floor(Math.random() * un0.length)], "new");
+    // ek tekrar: en uzun suredir gorulmeyen ve en zayif kelimeler
+    var pool = seenIds().filter(function (id) { return !ex[id]; })
+      .sort(function (a, b) { var x = WM[a], y = WM[b]; return ((x.s || 0) + (x.b || 0) * 2) - ((y.s || 0) + (y.b || 0) * 2); })
+      .slice(0, 12);
+    if (pool.length) return mk(pool[Math.floor(Math.random() * pool.length)], "extra");
+    var un2 = unseenIds();
+    return un2.length ? mk(un2[0], "new") : null;
+  }
+
+  // Bir kartin sonucunu ortak kayda yaz. UI'dan ve simulasyondan cagrilir.
+  function record(it, know) {
+    var t = today(), id = it.id, r = WM[id], L = S.learn[id];
+    S.cnt++; S.day.n++; S.total++;
+    if (know) S.day.ok++;
+    if (it.kind === "new") S.day.nNew++;
+    if (L) {
+      if (know) {
+        L.step++; L.n = (L.n || 1) + 1;
+        if (L.step >= STEPS.length) { delete S.learn[id]; r.b = Math.max(1, r.b || 1); r.k = 0; r.d = t + 1; }
+        else L.at = S.cnt + STEPS[L.step];
+      } else {
+        // yanlista adim sifirlanmaz; ayni gun 3 kez gosterildiyse yarina birakilir (k=1 ile oncelikli gelir)
+        L.n = (L.n || 1) + 1;
+        if (L.n >= 3) { delete S.learn[id]; r.k = 1; r.b = 1; r.d = t + 1; }
+        else L.at = S.cnt + STEPS[L.step];
+      }
+    } else if (know) {
+      if (!r) r = WM[id] = { b: 2, d: t + INT[2], k: 0 };       // ilk gorusten bilinen yeni kelime: 3 gun sonra
+      else if (it.kind === "extra") { r.k = 0; }                 // ek tekrar takvimi bozmaz
+      else { r.b = Math.min(5, (r.b || 0) + 1); r.k = 0; r.d = t + INT[r.b]; }
+    } else {
+      r = WM[id] = r || {};
+      r.b = 1; r.k = 1; r.d = t;
+      S.learn[id] = { step: 0, at: S.cnt + STEPS[0] };
+    }
+    r = WM[id]; r.s = t; delete r.n;
+    S.recent.push(id); if (S.recent.length > 4) S.recent.shift();
   }
 
   // ---------- Oturum ----------
-  var Q = [], cur = null, ses = null, state = "", token = 0, busy = false;
+  var cur = null, ses = null, state = "", token = 0, busy = false;
 
   function startSession() {
-    Q = build();
-    if (!Q.length) return;
-    ses = { total: Q.length, done: 0, n: 0, first: 0, combo: 0, best: 0, t0: Date.now(), miss: [], news: 0 };
-    Q.forEach(function (it) { if (it.kind === "new") ses.news++; });
+    newDay();
+    ses = { n: 0, ok: 0, combo: 0, best: 0, t0: Date.now(), miss: [] };
     hideOv();
     hud();
     next();
@@ -108,39 +174,31 @@
 
   function next() {
     token++; busy = false;
-    if (!Q.length) return finish();
-    cur = Q.shift(); cur.shows++;
+    if (!ses) return;
+    // gunluk hedef ilk kez tamamlandiysa kisa bir kutlama goster, sonra ek tekrarla devam
+    var rm = remaining();
+    if (!S.day.goal && S.day.n > 0 && rm.due === 0 && rm.fresh === 0 && !Object.keys(S.learn).some(function (id) { return S.learn[id].at <= S.cnt; })) {
+      S.day.goal = true; save();
+      return goalScreen();
+    }
+    cur = pick();
+    if (!cur) return menu();
     state = "front";
     render();
   }
 
-  function requeue(it) { Q.splice(Math.min(Q.length, 3), 0, it); }
-
   function grade(know) {
-    var it = cur, t = today(), r = WM[it.id];
-    if (!it.graded) {
-      it.graded = true; ses.done++;
-      if (know) {
-        ses.first++;
-        if (!r) r = WM[it.id] = { b: 3, d: 0, k: 0 };
-        else { r.b = Math.min(5, (r.b || 0) + 1); r.k = 0; }
-        r.d = t + INT[r.b];
-      } else {
-        r = WM[it.id] = r || {};
-        r.b = 1; r.k = 1; r.d = t;
-      }
-      delete r.n;
-    } else if (know && it.wrong) {
-      r.d = t + 1;
-    }
-    ses.n++; S.total++;
+    var it = cur;
+    if (it.graded) return;
+    it.graded = true;
+    record(it, know);
+    ses.n++;
     if (know) {
-      ses.combo++; if (ses.combo > ses.best) ses.best = ses.combo;
+      ses.ok++; ses.combo++; if (ses.combo > ses.best) ses.best = ses.combo;
       sOk(ses.combo);
     } else {
-      if (!it.wrong) ses.miss.push(it.id);
-      it.wrong = true; ses.combo = 0;
-      if (it.shows < 3) requeue(it);
+      if (ses.miss.indexOf(it.id) < 0) ses.miss.push(it.id);
+      ses.combo = 0;
       sNo(); buzz(40);
     }
     save();
@@ -200,7 +258,8 @@
   }
   function render() {
     var it = cur, w = BYID[it.id], ex = w.x && w.x[0];
-    var tag = it.wrong ? '<span class="tag wilt">Tekrar</span>' : it.kind === "new" ? '<span class="tag new">Yeni</span>' : it.kind === "wilt" ? '<span class="tag wilt">Bilemediğin</span>' : '<span class="tag">Tekrar</span>';
+    var TAGS = { "new": ['new', 'Yeni'], learn: ['wilt', 'Öğreniliyor'], wilt: ['wilt', 'Bilemediğin'], due: ['', 'Tekrar'], extra: ['', 'Ek tekrar'] };
+    var tg = TAGS[it.kind] || TAGS.due, tag = '<span class="tag ' + tg[0] + '">' + tg[1] + '</span>';
     var front, back;
     if (it.dir === "de") {
       front = '<div class="' + (w.w.length > 16 ? "mid" : "big") + '">' + esc(w.w) + '</div>';
@@ -221,8 +280,6 @@
     bindCard();
     buttons();
     // siradaki kartin gorselini onceden yukle
-    if (Q[0]) preload(Q[0].id);
-    if (Q[1]) preload(Q[1].id);
   }
   function buttons() {
     var f = $("btns"), h;
@@ -231,9 +288,10 @@
     if (f.innerHTML !== h) f.innerHTML = h;
   }
   function hud() {
-    if (!ses) return;
-    $("bar").firstChild.style.width = Math.round(100 * ses.done / ses.total) + "%";
-    $("count").textContent = ses.done + "/" + ses.total;
+    if (!ses || !S.day) return;
+    var rm = remaining(), left = rm.due + rm.fresh + rm.learn, done = S.day.n;
+    $("bar").firstChild.style.width = (S.day.goal ? 100 : Math.round(100 * done / Math.max(1, done + left))) + "%";
+    $("count").textContent = S.day.goal ? "✓ ek tekrar" : left + " kaldı";
     var c = $("combo");
     c.textContent = ses.combo >= 3 ? "🔥" + ses.combo : "";
     c.classList.remove("pop"); void c.offsetWidth; if (ses.combo >= 3) c.classList.add("pop");
@@ -272,46 +330,53 @@
   }
 
   // ---------- Ekranlar ----------
+  function fmtDay(d) {
+    var dt = new Date((d - DAY_SHIFT) * 86400000);
+    return dt.getUTCDate() + " " + ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"][dt.getUTCMonth()];
+  }
   function menu() {
-    ses = null; cur = null; Q = []; token++;
+    ses = null; cur = null; token++;
     $("deck").innerHTML = ""; $("btns").innerHTML = "";
     $("bar").firstChild.style.width = "0"; $("count").textContent = ""; $("combo").textContent = "";
-    var p = pools(), good = 0;
-    p.ids.forEach(function (id) { if (WM[id].b >= 3 && !WM[id].k) good++; });
-    var wait = p.wilt.length + p.due.length;
-    showOv('<div class="logo">⚡</div><h1>Hızlı Kartlar</h1><p>Bildiğini geç, bilmediğini öğren. Her kart bir saniye.</p>' +
-      '<button class="btn" data-act="start">Başla · ' + SIZE + ' kart<span class="sub">' +
-      (wait ? Math.min(wait, SIZE - 4) + " tekrar + yeni kelimeler" : "Yeni kelimeler") + '</span></button>' +
-      '<div class="panel"><div class="trio"><div><b>' + p.ids.length + '</b>görülen</div><div><b>' + good + '</b>iyi bilinen</div><div><b>' + wait + '</b>tekrar bekleyen</div></div>' +
-      (S.streak ? '<p style="margin:8px 0 0;font-size:13px;text-align:center">🔥 ' + S.streak + ' günlük seri · toplam ' + S.total + ' kart</p>' : '') + '</div>' +
-      '<div class="panel"><div class="p-title">Nasıl oynanır</div><ul class="how">' +
-      '<li><b>Biliyorsan</b> sağa kaydır ya da ✓: kart hemen geçer.</li>' +
-      '<li><b>Bilmiyorsan</b> sola kaydır ya da ✗: cevap bir an görünür, kart kendiliğinden geçer. Dokunursan hemen geçer.</li>' +
-      '<li>Emin değilsen önce karta dokunup cevaba bak, sonra karar ver.</li>' +
-      '<li>Bilemediğin kart birkaç kart sonra tekrar gelir. İyi bildiklerin günler sonra.</li>' +
-      '<li>Kartın arkasında bir görsel çıkar: mümkünse Wikipedia fotoğrafı, değilse anlamı çağrıştıran bir emoji. Uymayanı tek dokunuşla kaldırabilirsin.</li>' +
-      '<li>İlerleme diğer oyunlarla ortaktır.</li></ul></div>' +
+    newDay(); save();
+    var ids = seenIds(), good = 0, t = today();
+    ids.forEach(function (id) { if (WM[id].b >= 3 && !WM[id].k) good++; });
+    var rm = remaining(), unseen = unseenIds().length, end = planEnd(), daysLeft = Math.max(0, end - t + 1);
+    var todayLine = S.day.goal ? "plan tamam · ek tekrar" : (rm.due + rm.learn) + " tekrar + " + rm.fresh + " yeni kelime";
+    showOv('<div class="logo">⚡</div><h1>Hızlı Kartlar</h1><p>Tüm kelimeler tek akışta. Bildiğin seyrek, bilmediğin sık gelir.</p>' +
+      '<button class="btn" data-act="start">' + (S.day.n ? "Devam et" : "Başla") + '<span class="sub">Bugün: ' + todayLine + '</span></button>' +
+      '<div class="panel"><div class="trio"><div><b>' + ids.length + '</b>görülen</div><div><b>' + good + '</b>iyi bilinen</div><div><b>' + unseen + '</b>görülmemiş</div></div>' +
+      '<p style="margin:10px 0 0;font-size:13px;text-align:center">Bugün ' + S.day.n + ' kart' + (S.day.n ? ' · %' + Math.round(100 * S.day.ok / S.day.n) + ' doğru' : '') +
+      (S.streak ? ' · 🔥 ' + S.streak + ' gün' : '') + '</p></div>' +
+      '<div class="panel"><div class="p-title">Plan</div><p style="margin:0;font-size:14px;color:var(--ink)">' +
+      (unseen ? 'Kalan ' + unseen + ' kelime. Bugün ' + S.day.quota + ' yeni kelime. Yeni kelimelerin bitişi: ' + fmtDay(Math.max(t, end - 7)) + ', sonrası bir hafta pekiştirme. Plan sonu: ' + fmtDay(end) + '.' : 'Tüm kelimeleri gördün. Artık yalnızca tekrar.') +
+      '</p><div class="row3" style="margin-top:4px">' +
+      [30, 60, 90].map(function (n) { return '<button class="btn ghost small" data-act="plan" data-n="' + n + '">' + n + ' gün</button>'; }).join('') +
+      '</div><p style="margin:6px 0 0;font-size:12px">Bitişi bugünden itibaren yeniden ayarlar. Tekrar birikirse yeni kelime azalır; günün planı bitince devam edersen fazladan yeni kelime de gelir.</p></div>' +
+      '<div class="panel"><div class="p-title">Nasıl çalışır</div><ul class="how">' +
+      '<li><b>Biliyorsan</b> sağa kaydır ya da ✓. <b>Bilmiyorsan</b> sola ya da ✗: cevap bir an görünür.</li>' +
+      '<li>Emin değilsen karta dokun, cevaba bak; tekrar dokunursan kart geri döner.</li>' +
+      '<li>Bilemediğin kelime 3 kart sonra, sonra 12 kart sonra tekrar gelir; iki kez bilince ertesi güne kalır.</li>' +
+      '<li>Bildiklerin 1, 3, 7, 16, 35 gün arayla geri gelir. Günün planı bitince en uzun süredir görmediğin kelimelerle devam eder.</li>' +
+      '<li>Kartın arkasında fotoğraf ya da emoji çıkar. İlerleme diğer oyunlarla ortaktır.</li></ul></div>' +
       '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
       '<button class="btn ghost small" data-act="img">' + (S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı") + '</button>' +
       '<a class="btn ghost small" href="../">🏠 Ana sayfa</a></div>');
   }
 
-  function finish() {
+  function goalScreen() {
     var t = today();
-    if (S.last !== t) { S.streak = S.last === t - 1 ? S.streak + 1 : 1; S.last = t; }
-    S.sessions++; if (ses.best > S.best) S.best = ses.best;
+    if (S.last !== t) { S.streak = S.last === t - 1 ? (S.streak || 0) + 1 : 1; S.last = t; }
+    S.sessions = (S.sessions || 0) + 1; if (ses && ses.best > (S.best || 0)) S.best = ses.best;
     save();
-    var mins = Math.max(0.25, (Date.now() - ses.t0) / 60000), speed = Math.round(ses.n / mins);
-    var acc = Math.round(100 * ses.first / Math.max(1, ses.total));
-    var h = '<div class="logo">⚡</div><h2>Deste bitti</h2><div class="stat">' + acc + '%</div><p>ilk seferde bilinen · ' + ses.total + ' kart · dakikada ' + speed + ' kart<br>en uzun seri 🔥' + ses.best + ' · ' + S.streak + ' günlük seri</p>';
-    if (ses.miss.length) {
-      h += '<div class="panel"><div class="p-title">Bilemediklerin · yarın tekrar gelecek</div>';
-      ses.miss.forEach(function (id) { var w = BYID[id]; h += '<div class="wrow"><span><b>' + esc(w.w) + '</b></span><em>' + esc(shortTr(w.t)) + '</em></div>'; });
+    $("deck").innerHTML = ""; $("btns").innerHTML = "";
+    var h = '<div class="logo">🎉</div><h2>Bugünkü plan tamam</h2><div class="stat">' + S.day.n + '</div><p>kart · %' + Math.round(100 * S.day.ok / Math.max(1, S.day.n)) + ' doğru · ' + S.day.nNew + ' yeni kelime · 🔥 ' + S.streak + ' gün</p>';
+    if (ses && ses.miss.length) {
+      h += '<div class="panel"><div class="p-title">Bugün zorlandıkların</div>';
+      ses.miss.slice(-12).forEach(function (id) { var w = BYID[id]; h += '<div class="wrow"><span><b>' + esc(w.w) + '</b></span><em>' + esc(shortTr(w.t)) + '</em></div>'; });
       h += '</div>';
     }
-    h += '<button class="btn" data-act="start">' + SIZE + ' kart daha</button><div class="row2"><button class="btn ghost small" data-act="menu">Menü</button><a class="btn ghost small" href="../">🏠 Ana sayfa</a></div>';
-    ses = null; cur = null;
-    $("deck").innerHTML = ""; $("btns").innerHTML = "";
+    h += '<button class="btn" data-act="go">Ek tekrarla devam et<span class="sub">En uzun süredir görmediğin kelimeler</span></button><div class="row2"><button class="btn ghost small" data-act="menu">Menü</button><a class="btn ghost small" href="../">🏠 Ana sayfa</a></div>';
     showOv(h);
   }
 
@@ -322,6 +387,8 @@
     var el = e.target.closest("[data-act]"); if (!el) return;
     var act = el.getAttribute("data-act");
     if (act === "start") startSession();
+    else if (act === "go") { hideOv(); next(); }
+    else if (act === "plan") { S.planEnd = today() + (+el.getAttribute("data-n")) - 1; S.day = null; newDay(); save(); menu(); }
     else if (act === "menu") menu();
     else if (act === "yes") know();
     else if (act === "no") dontKnow();
@@ -344,7 +411,14 @@
   });
 
   // Test icin
-  window.KK = { state: function () { return { state: state, cur: cur && { id: cur.id, dir: cur.dir, kind: cur.kind, shows: cur.shows, graded: cur.graded, wrong: cur.wrong }, left: Q.length, ses: ses && { total: ses.total, done: ses.done, n: ses.n, first: ses.first, combo: ses.combo, news: ses.news, miss: ses.miss.length } }; }, build: build };
+  window.KK = {
+    state: function () { return { state: state, cur: cur && { id: cur.id, dir: cur.dir, kind: cur.kind }, day: S.day, learn: Object.keys(S.learn).length, rem: S.day && remaining(), ses: ses && { n: ses.n, ok: ses.ok, combo: ses.combo } }; },
+    // simulasyon: gunu kaydir, UI olmadan kart sec ve cevapla
+    shift: function (n) { DAY_SHIFT = n; },
+    simCard: function (fn) { newDay(); var it = pick(); if (!it) return null; var k = fn(it, WM[it.id]); cur = it; record(it, k); cur = null; return { id: it.id, kind: it.kind, know: k }; },
+    remaining: function () { newDay(); return remaining(); },
+    raw: function () { return { S: S, WM: WM, today: today() }; }
+  };
 
   // ---------- Baslat ----------
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(function () {});
