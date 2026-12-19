@@ -5,8 +5,7 @@
   // Kelime ilerlemesi ortak kayitta (store.js / LID); burada yalnizca oyuna ozel istatistik tutulur.
   var KEY = "lid-cards-v1", INT = [0, 1, 3, 7, 16, 35];
   // Bilinemeyen kelime kac kart sonra tekrar gelsin (iki adim dogru bilinince ertesi gune birakilir)
-  var GAP = 8;          // ayni kelime ayni gun tekrar sorulacaksa araya en az bu kadar kart girer
-  var DAY_CAP = 2;      // bir kelime ayni gun en fazla bu kadar sorulur
+  var GAP = 8;          // bilinemeyen kelime en erken bu kadar kart sonra tekrar gelir; her soruluşta aralik ikiye katlanir (8, 16, 32, 64...)
   // Cevaplar: 0 = bilmiyorum, 1 = biraz biliyorum, 2 = kesin biliyorum
   var WORDS = [], BYID = {}, ORDER = [];
   var S = load();
@@ -79,7 +78,8 @@
   // ---------- Kesintisiz akis ----------
   // Plan yok, tempo senin. Her kartta su kurallarla secilir:
   //  - Tekrar adaylari: zamani gelmis kelimeler (bilinemeyenler bugun tekrar edilir).
-  //    Ayni gun bir kelime en fazla DAY_CAP kez sorulur ve iki sorusu arasina en az GAP kart girer.
+  //    Ayni gun bir kelimenin sorulus sayisi sinirsizdir; aralik kart sayisiyla olculur ve her soruda ikiye katlanir.
+  //    Yani cok calisirsan bilemedigin kelime ayni gun birkac kez gelir, az calisirsan ertesi gune kalir.
   //    Adaylar arasinda once BUGUN EN AZ SORULAN, esitse EN UZUN SUREDIR SORULMAYAN gelir.
   //  - Yeni kelimeler tekrarlarin arasina serpistirilir; tekrar yigini buyudukce paylari kuculur.
   //  - Ikisi de yoksa: en az ve en eski sorulan kelimelerle ek tekrar.
@@ -89,7 +89,7 @@
   function activeIds() { return seenIds().filter(function (id) { return !WM[id].m; }); }
   function unseenIds() { return ORDER.filter(function (id) { return !WM[id] && BYID[id]; }); }
   function todayN(r) { return r.td === today() ? (r.tn || 0) : 0; }
-  function ready(r, ex, id) { return !ex[id] && todayN(r) < DAY_CAP && (todayN(r) === 0 || S.cnt - (r.lc || 0) >= GAP); }
+  function ready(r, ex, id) { var n = todayN(r); return !ex[id] && (n === 0 || S.cnt - (r.lc || 0) >= GAP * Math.pow(2, n - 1)); }
   function byLeast(a, b) {
     var x = WM[a], y = WM[b];
     return todayN(x) - todayN(y) || (x.lc || 0) - (y.lc || 0) || (y.k || 0) - (x.k || 0) || (x.c || 0) - (y.c || 0);
@@ -115,7 +115,7 @@
     seenIds().forEach(function (id) {
       var r = WM[id]; c.seen++;
       if (r.m) c.mast++;
-      else { if (r.b >= 3) c.strong++; if (r.d <= t && todayN(r) < DAY_CAP) { c.due++; if (r.k) c.wrong++; } }
+      else { if (r.b >= 3) c.strong++; if (r.d <= t) { c.due++; if (r.k) c.wrong++; } }
     });
     return c;
   }
@@ -140,7 +140,7 @@
     if (it.kind === "new") S.day.nNew++;
     it.prev = r ? JSON.parse(JSON.stringify(r)) : null;
     if (r && r.m && g < 2) { delete r.m; r.b = 2; } // yoklamada bilinemeyen "kesin" kelime geri doner
-    var n = (r ? todayN(r) : 0) + 1;                   // bu soruyla bugun kacinci kez soruldu
+    var n = (r ? todayN(r) : 0) + 1;                   // bu soruyla bugun kacinci kez soruldu (aralik buna gore acilir)
     if (g === 2) {
       if (!(r && r.m)) S.day.nMast++;
       r = WM[id] = r || {};
@@ -153,7 +153,7 @@
     } else {
       r = WM[id] = r || {};
       r.b = 1; r.k = 1;
-      r.d = n < DAY_CAP ? t : t + 1;                   // bugun bir kez daha (en az GAP kart sonra), sonra yarin
+      r.d = t;                                         // bugun yine sorulabilir (aralik dolunca); calismazsan yarin ilk gelenlerden
     }
     r.c = (r.c || 0) + 1; r.lc = S.cnt; r.td = t; r.tn = n; r.s = t; delete r.n;
     S.recent.push(id); if (S.recent.length > 4) S.recent.shift();
@@ -364,7 +364,7 @@
       (S.day.n ? ' · %' + Math.round(100 * S.day.ok / S.day.n) + ' bilinen' : '') + '</p>' +
       '<p style="margin:6px 0 0;font-size:13px;text-align:center">' + paceLine + '</p></div>' +
       '<div class="panel"><div class="p-title">Üç cevap</div><ul class="how">' +
-      '<li><b>✗ Bilmiyorum</b> (sola): cevap bir an görünür. Kelime aynı gün en fazla bir kez daha, en az 8 kart sonra sorulur; sonra ertesi gün.</li>' +
+      '<li><b>✗ Bilmiyorum</b> (sola): cevap bir an görünür. Kelime 8 kart sonra tekrar gelir; her seferinde ara ikiye katlanır (8, 16, 32…). Ne kadar çok çalışırsan o gün o kadar çok görürsün.</li>' +
       '<li><b>≈ Biraz</b> (sağa): tanıdık ama emin değilsin. Sık sorulur: ertesi gün, sonra en fazla 3 günde bir.</li>' +
       '<li><b>✓ Kesin</b> (yukarı): bir daha sorulmaz. Yanlışlıkla bastıysan üstteki ↩ ile geri al.</li>' +
       '<li>Emin değilsen karta dokunup cevaba bak; tekrar dokunursan kart geri döner.</li>' +
