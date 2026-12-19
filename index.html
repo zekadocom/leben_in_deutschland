@@ -29,6 +29,14 @@
         .go { font-size: 22px; color: var(--muted); }
         .tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--c); color: #0B1F17; margin-left: 6px; vertical-align: middle; }
         footer { margin-top: 18px; font-size: 12px; color: var(--muted); text-align: center; }
+        .backup { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
+        .backup h3 { margin: 0 0 4px; font-size: 15px; }
+        .backup p { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+        .backup .warn { color: #FFC24B; }
+        .bk { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .bk button, .bk label { display: block; padding: 12px 8px; border-radius: 14px; background: #232A45; border: 1px solid var(--line); color: var(--ink); font: inherit; font-weight: 800; font-size: 14px; text-align: center; cursor: pointer; }
+        .bk input { display: none; }
+        #bk-msg { margin: 10px 0 0; font-size: 13px; font-weight: 700; color: #7FE0A0; min-height: 1em; }
     </style>
 </head>
 <body>
@@ -43,6 +51,15 @@
     <a class="game" href="uzay/" style="--c:#5FE3FF"><div class="e">🚀</div><div><b>Kelime Uzayı</b><span>Aksiyon: uç, ateş et, doğru kelimeyi vur.</span><em id="i-uzay"></em></div><div class="go">›</div></a>
     <a class="game" href="zindan/" style="--c:#C56BFF"><div class="e">🏰</div><div><b>Kelime Zindanı</b><span>Sıra tabanlı dövüş: canavarlar, eşyalar, boss'lar.</span><em id="i-zindan"></em></div><div class="go">›</div></a>
 
+    <div class="backup">
+        <h3>💾 Yedek</h3>
+        <p id="bk-info">İlerlemen bu telefonun tarayıcısında saklanır. Tarayıcı verilerini silersen ya da telefon değiştirirsen kaybolur; ara sıra yedek al.</p>
+        <div class="bk">
+            <button id="bk-save">⬇️ İlerlemeyi yedekle</button>
+            <label>⬆️ Yedekten yükle<input type="file" id="bk-file" accept=".json,application/json"></label>
+        </div>
+        <p id="bk-msg"></p>
+    </div>
     <footer>Kelime ilerlemen tüm oyunlarda ortaktır: birinde öğrendiğin ya da bilemediğin kelime diğerlerinde de öyle görünür. İlerleme bu cihazda saklanır.</footer>
 </main>
 <script>
@@ -64,6 +81,45 @@
     $("i-uzay").textContent = u.best ? "Rekor: " + u.best : "Yeni";
     $("i-zindan").textContent = z.best ? "En derin: " + z.best + ". kat · " + (z.gold || 0) + " altın" : "Yeni";
     if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+
+    // ---------- Yedek: tum oyunlarin "lid-" ile baslayan kayitlari tek dosyada ----------
+    function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+    function backupInfo() {
+        var at = +localStorage.getItem("lid-backup-at") || 0, n = ids.length, info = $("bk-info");
+        if (!n) return;
+        if (!at) { info.innerHTML = '<span class="warn">Henüz yedek almadın.</span> İlerlemen bu telefonun tarayıcısında saklanır; tarayıcı verilerini silersen ya da telefon değiştirirsen kaybolur.'; return; }
+        var days = Math.floor((Date.now() - at) / 86400000);
+        info.innerHTML = 'Son yedek: ' + (days ? days + ' gün önce' : 'bugün') + '.' + (days >= 7 ? ' <span class="warn">Yeni bir yedek al.</span>' : '');
+    }
+    $("bk-save").addEventListener("click", function () {
+        var data = { app: "almanca-b1-kelime", v: 1, at: new Date().toISOString(), keys: {} };
+        Object.keys(localStorage).forEach(function (k) { if (k.indexOf("lid-") === 0 && k !== "lid-backup-at") data.keys[k] = localStorage.getItem(k); });
+        var blob = new Blob([JSON.stringify(data)], { type: "application/json" });
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "almanca-ilerleme-" + ymd(new Date()) + ".json";
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        localStorage.setItem("lid-backup-at", Date.now());
+        $("bk-msg").textContent = "Yedek indirildi (" + ids.length + " kelimelik ilerleme). Dosyayı güvenli bir yerde sakla.";
+        backupInfo();
+    });
+    $("bk-file").addEventListener("change", function (e) {
+        var f = e.target.files && e.target.files[0]; if (!f) return;
+        var rd = new FileReader();
+        rd.onload = function () {
+            var data;
+            try { data = JSON.parse(rd.result); } catch (x) { data = null; }
+            if (!data || data.app !== "almanca-b1-kelime" || !data.keys) { $("bk-msg").textContent = "Bu dosya bir ilerleme yedeği değil."; return; }
+            var w = 0; try { w = Object.keys(JSON.parse(data.keys["lid-words-v1"] || "{}").w || {}).length; } catch (x) {}
+            if (!confirm("Yedek (" + data.at.slice(0, 10) + ", " + w + " kelime) yüklensin mi? Bu telefondaki şu anki ilerlemenin yerine geçer.")) { e.target.value = ""; return; }
+            Object.keys(localStorage).forEach(function (k) { if (k.indexOf("lid-") === 0 && k !== "lid-backup-at") localStorage.removeItem(k); });
+            Object.keys(data.keys).forEach(function (k) { if (k.indexOf("lid-") === 0) localStorage.setItem(k, data.keys[k]); });
+            location.reload();
+        };
+        rd.readAsText(f);
+    });
+    backupInfo();
 })();
 </script>
 </body>
