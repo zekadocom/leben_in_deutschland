@@ -1,4 +1,4 @@
-var CACHE = "lid-v13";
+var CACHE = "lid-v14";
 var ASSETS = [
   "./",
   "./index.html",
