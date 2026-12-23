@@ -4,8 +4,7 @@
   // ---------- Veri ve kayit ----------
   // Kelime ilerlemesi ortak kayitta (store.js / LID); burada yalnizca oyuna ozel istatistik tutulur.
   var KEY = "lid-cards-v1", INT = [0, 1, 3, 7, 16, 35];
-  // Bilinemeyen kelime kac kart sonra tekrar gelsin (iki adim dogru bilinince ertesi gune birakilir)
-  var GAP = 8;          // bilinemeyen kelime en erken bu kadar kart sonra tekrar gelir; her soruluşta aralik ikiye katlanir (8, 16, 32, 64...)
+  var MAX_GAP = 200;    // tekrar turunda ayni kelimenin iki sorusu arasina girecek en fazla kart (havuz kucukse yarisi kadar)
   // Cevaplar: 0 = bilmiyorum, 1 = biraz biliyorum, 2 = kesin biliyorum
   var WORDS = [], BYID = {}, ORDER = [];
   var S = load();
@@ -75,61 +74,51 @@
   }
   function buzz(ms) { try { if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
 
-  // ---------- Kesintisiz akis ----------
-  // Plan yok, tempo senin. Her kartta su kurallarla secilir:
-  //  - Tekrar adaylari: zamani gelmis kelimeler (bilinemeyenler bugun tekrar edilir).
-  //    Ayni gun bir kelimenin sorulus sayisi sinirsizdir; aralik kart sayisiyla olculur ve her soruda ikiye katlanir.
-  //    Yani cok calisirsan bilemedigin kelime ayni gun birkac kez gelir, az calisirsan ertesi gune kalir.
-  //    Adaylar arasinda once BUGUN EN AZ SORULAN, esitse EN UZUN SUREDIR SORULMAYAN gelir.
-  //  - Yeni kelimeler tekrarlarin arasina serpistirilir; tekrar yigini buyudukce paylari kuculur.
-  //  - Ikisi de yoksa: en az ve en eski sorulan kelimelerle ek tekrar.
-  // "Kesin biliyorum" denen kelime (m=1) bir daha sorulmaz.
-  // Kelime kaydina eklenen alanlar: c = toplam soru, lc = son soruldugu kart sirasi, td/tn = bugun kac kez soruldu.
+  // ---------- Kart secimi ----------
+  // 1. asama (ilk tur): yalnizca hic sorulmamis kelimeler, rastgele. Tur bitene kadar hicbir kelime tekrar edilmez.
+  // 2. asama: "kesin" disindaki kelimelerden agirlikli rastgele secim. Agirlik = bilememe - bilme sayisi;
+  //    zorlanilan kelime sik, bilinen seyrek gelir. Ezbere kaymasin diye iki soru arasina en az gap() kart girer.
+  // "Kesin biliyorum" denenler (m=1) ayri durur, yalnizca kullanici o modu acarsa sorulur.
+  // Kelime kaydindaki alanlar: c = toplam soru, w = bilememe, y = bilme, lc = son soruldugu kart sirasi.
+  // b/d/k diger oyunlarin tekrar takvimi icin yazilmaya devam eder; burada secimi etkilemez.
   function seenIds() { return Object.keys(WM).map(Number).filter(function (id) { return BYID[id]; }); }
   function activeIds() { return seenIds().filter(function (id) { return !WM[id].m; }); }
   function unseenIds() { return ORDER.filter(function (id) { return !WM[id] && BYID[id]; }); }
-  function todayN(r) { return r.td === today() ? (r.tn || 0) : 0; }
-  function ready(r, ex, id) { var n = todayN(r); return !ex[id] && (n === 0 || S.cnt - (r.lc || 0) >= GAP * Math.pow(2, n - 1)); }
-  function byLeast(a, b) {
-    var x = WM[a], y = WM[b];
-    return todayN(x) - todayN(y) || (x.lc || 0) - (y.lc || 0) || (y.k || 0) - (x.k || 0) || (x.c || 0) - (y.c || 0);
-  }
-  function dueIds(ex) {
-    var t = today();
-    return activeIds().filter(function (id) { var r = WM[id]; return r.d <= t && ready(r, ex, id); }).sort(byLeast);
-  }
+  // bilememe - bilme. Sayaclar tutulmadan onceki kayitlarda son duruma gore tahmin edilir.
+  function misses(r) { return r.w !== undefined ? r.w : (r.k ? 1 : 0); }
+  function hits(r) { return r.y !== undefined ? r.y : (r.k ? 0 : 1); }
+  function score(r) { return misses(r) - hits(r); }
+  function gap(n) { return Math.min(MAX_GAP, Math.floor(n / 2)); }
   function newDay() {
     var t = today();
     if (S.day && S.day.d === t) return;
     if (S.day && S.day.n) { S.hist = S.hist || {}; S.hist[S.day.d] = S.day.nNew; } // tempo tahmini icin
     S.day = { d: t, n: 0, ok: 0, nNew: 0, nMast: 0 };
   }
-  function newShare(due) { return due < 30 ? 0.35 : due < 100 ? 0.2 : due < 200 ? 0.1 : 0.03; }
   function excl() { var e = {}; S.recent.forEach(function (id) { e[id] = 1; }); if (cur) e[cur.id] = 1; return e; }
   function mk(id, kind) {
     var r = WM[id], dir = r && !r.k && r.b >= 2 && kind !== "new" && Math.random() < 0.35 ? "tr" : "de";
     return { id: id, dir: dir, kind: kind };
   }
   function counts() {
-    var t = today(), c = { seen: 0, mast: 0, due: 0, wrong: 0, strong: 0 };
-    seenIds().forEach(function (id) {
-      var r = WM[id]; c.seen++;
-      if (r.m) c.mast++;
-      else { if (r.b >= 3) c.strong++; if (r.d <= t) { c.due++; if (r.k) c.wrong++; } }
-    });
+    var c = { seen: 0, mast: 0, hard: 0 };
+    seenIds().forEach(function (id) { var r = WM[id]; c.seen++; if (r.m) c.mast++; else if (score(r) > 0) c.hard++; });
     return c;
   }
   function randomNew() { var un = unseenIds(); return un.length ? un[Math.floor(Math.random() * un.length)] : null; }
   function pick() {
     newDay();
-    var ex = excl(), due = dueIds(ex), nid;
-    var allDue = counts().due; // yigin buyuklugu (bekleme araligindakiler dahil)
-    if ((!due.length || Math.random() < newShare(allDue)) && (nid = randomNew()) !== null) return mk(nid, "new");
-    if (due.length) return mk(due[0], WM[due[0]].k ? "wilt" : "due");
-    if ((nid = randomNew()) !== null) return mk(nid, "new");
-    // ek tekrar: bugun en az ve en uzun suredir sorulmayan, gunluk siniri dolmamis kelimeler
-    var pool = activeIds().filter(function (id) { return ready(WM[id], ex, id); }).sort(byLeast).slice(0, 10);
-    return pool.length ? mk(pool[Math.floor(Math.random() * pool.length)], "extra") : null;
+    var nid = randomNew();
+    if (nid !== null) return mk(nid, "new");
+    var all = activeIds(), ex = excl(), g = gap(all.length);
+    var pool = all.filter(function (id) { var r = WM[id]; return r.lc === undefined || S.cnt - r.lc >= g; });
+    if (all.length > 5) pool = pool.filter(function (id) { return !ex[id]; });
+    if (!pool.length) pool = all;
+    if (!pool.length) return null;
+    var sum = 0, ws = pool.map(function (id) { var x = Math.pow(2, Math.max(-4, Math.min(4, score(WM[id])))); sum += x; return x; });
+    var x = Math.random() * sum, i = 0;
+    while (i < pool.length - 1 && (x -= ws[i]) > 0) i++;
+    return mk(pool[i], score(WM[pool[i]]) > 0 ? "hard" : "rep");
   }
 
   // Bir kartin sonucunu ortak kayda yaz (g: 0 bilmiyorum, 1 biraz, 2 kesin). UI'dan ve simulasyondan cagrilir.
@@ -140,7 +129,7 @@
     if (it.kind === "new") S.day.nNew++;
     it.prev = r ? JSON.parse(JSON.stringify(r)) : null;
     if (r && r.m && g < 2) { delete r.m; r.b = 2; } // yoklamada bilinemeyen "kesin" kelime geri doner
-    var n = (r ? todayN(r) : 0) + 1;                   // bu soruyla bugun kacinci kez soruldu (aralik buna gore acilir)
+    var w0 = r ? misses(r) : 0, y0 = r ? hits(r) : 0;
     if (g === 2) {
       if (!(r && r.m)) S.day.nMast++;
       r = WM[id] = r || {};
@@ -153,9 +142,10 @@
     } else {
       r = WM[id] = r || {};
       r.b = 1; r.k = 1;
-      r.d = t;                                         // bugun yine sorulabilir (aralik dolunca); calismazsan yarin ilk gelenlerden
+      r.d = t;                                         // diger oyunlarda hemen tekrar edilebilir
     }
-    r.c = (r.c || 0) + 1; r.lc = S.cnt; r.td = t; r.tn = n; r.s = t; delete r.n;
+    r.w = w0 + (g === 0 ? 1 : 0); r.y = y0 + (g > 0 ? 1 : 0);
+    r.c = (r.c || 0) + 1; r.lc = S.cnt; r.s = t; delete r.n; delete r.td; delete r.tn;
     S.recent.push(id); if (S.recent.length > 4) S.recent.shift();
   }
   // son "kesin" cevabini geri al
@@ -174,7 +164,7 @@
   function startSession(check) {
     newDay();
     ses = { n: 0, ok: 0, combo: 0, best: 0, t0: Date.now(), miss: [], check: null };
-    if (check) ses.check = shuffle(seenIds().filter(function (id) { return WM[id].m; })).slice(0, 20); // her kelime bir kez
+    if (check) ses.check = shuffle(seenIds().filter(function (id) { return WM[id].m; })); // her kelime bir kez; istedigin yerde cikarsin
     hideOv();
     hud();
     next();
@@ -184,7 +174,7 @@
     token++; busy = false;
     if (!ses) return;
     if (ses.check) {
-      // yoklama turu: kesin bilinenlerden rastgele 20 kart
+      // kullanicinin actigi mod: kesin bilinenlerin tekrari
       if (!ses.check.length) { var lost = ses.miss.length; menu(); return toast(lost ? lost + " kelime yeniden çalışılacak" : "Hepsini hatırladın 👏"); }
       cur = mk(ses.check.shift(), "check");
     } else cur = pick();
@@ -266,8 +256,8 @@
   }
   function render() {
     var it = cur, w = BYID[it.id], ex = w.x && w.x[0];
-    var TAGS = { "new": ['new', 'Yeni'], wilt: ['wilt', 'Bilemediğin'], due: ['', 'Tekrar'], extra: ['', 'Ek tekrar'], check: ['new', 'Yoklama'] };
-    var tg = TAGS[it.kind] || TAGS.due, tag = '<span class="tag ' + tg[0] + '">' + tg[1] + '</span>';
+    var TAGS = { "new": ['new', 'Yeni'], hard: ['wilt', 'Zorlandığın'], rep: ['', 'Tekrar'], check: ['new', 'Kesin bildiğin'] };
+    var tg = TAGS[it.kind] || TAGS.rep, tag = '<span class="tag ' + tg[0] + '">' + tg[1] + '</span>';
     var front, back;
     if (it.dir === "de") {
       front = '<div class="' + (w.w.length > 16 ? "mid" : "big") + '">' + esc(w.w) + '</div>';
@@ -298,9 +288,10 @@
   function hud() {
     if (!ses || !S.day) return;
     var c = counts();
-    // ust cubuk: tum kelimeler icinde "kesin" ya da saglam bilinenlerin orani
-    $("bar").firstChild.style.width = Math.round(100 * (c.mast + c.strong) / Math.max(1, ORDER.length)) + "%";
-    $("count").textContent = S.day.n + " bugün";
+    var total = Math.max(1, ORDER.length), left = unseenIds().length;
+    // ilk turda cubuk gorulen kelimeleri, sonrasinda "kesin" bilinenleri gosterir
+    $("bar").firstChild.style.width = (100 * (left ? total - left : c.mast) / total) + "%";
+    $("count").textContent = ses.check ? ses.check.length + " kaldı" : left ? left + " yeni kaldı" : S.day.n + " bugün";
     var cb = $("combo");
     cb.textContent = ses.combo >= 3 ? "🔥" + ses.combo : "";
     cb.classList.remove("pop"); void cb.offsetWidth; if (ses.combo >= 3) cb.classList.add("pop");
@@ -355,21 +346,23 @@
     $("bar").firstChild.style.width = "0"; $("count").textContent = ""; $("combo").textContent = "";
     newDay(); save();
     var c = counts(), unseen = unseenIds().length, p = pace();
-    var next = c.due ? c.due + " tekrar bekliyor, araya yeni kelimeler" : unseen ? "Yeni kelimeler" : "Ek tekrar";
-    var paceLine = unseen ? (p >= 1 ? 'Son günlerde günde ~' + Math.round(p) + ' yeni kelime. Bu hızla kalan ' + unseen + ' kelime ~' + Math.ceil(unseen / p) + ' günde biter.' : 'Kalan ' + unseen + ' kelime. Ne kadar çok çalışırsan o kadar çok yeni kelime gelir.') : 'Tüm kelimeleri gördün; artık yalnızca tekrar.';
-    showOv('<div class="logo">⚡</div><h1>Hızlı Kartlar</h1><p>Sürekli yeni kelime, bildiklerini pekiştirir. Tempo senin.</p>' +
+    var next = unseen ? "İlk tur: " + unseen + " yeni kelime kaldı" : c.seen > c.mast ? "Tekrar: " + (c.seen - c.mast) + " kelime, " + c.hard + " tanesi zorlandığın" : "Tüm kelimeler kesin bildiklerinde";
+    var paceLine = unseen ? (p >= 1 ? 'Son günlerde günde ~' + Math.round(p) + ' yeni kelime. Bu hızla ilk tur ~' + Math.ceil(unseen / p) + ' günde biter.' : 'İlk turda her kart yeni bir kelime.') : 'İlk tur bitti: tüm kelimeleri gördün.';
+    showOv('<div class="logo">⚡</div><h1>Hızlı Kartlar</h1><p>Önce tüm kelimeleri bir kez gör, sonra zorlandıklarına ağırlık ver.</p>' +
       '<button class="btn" data-act="start">' + (S.day.n ? "Devam et" : "Başla") + '<span class="sub">' + next + '</span></button>' +
       '<div class="panel"><div class="trio"><div><b>' + c.mast + '</b>kesin biliyorum</div><div><b>' + (c.seen - c.mast) + '</b>çalışılıyor</div><div><b>' + unseen + '</b>görülmemiş</div></div>' +
       '<p style="margin:10px 0 0;font-size:13px;text-align:center">Bugün ' + S.day.n + ' kart · ' + S.day.nNew + ' yeni · ' + S.day.nMast + ' kesin' +
       (S.day.n ? ' · %' + Math.round(100 * S.day.ok / S.day.n) + ' bilinen' : '') + '</p>' +
       '<p style="margin:6px 0 0;font-size:13px;text-align:center">' + paceLine + '</p></div>' +
       '<div class="panel"><div class="p-title">Üç cevap</div><ul class="how">' +
-      '<li><b>✗ Bilmiyorum</b> (sola): cevap bir an görünür. Kelime 8 kart sonra tekrar gelir; her seferinde ara ikiye katlanır (8, 16, 32…). Ne kadar çok çalışırsan o gün o kadar çok görürsün.</li>' +
-      '<li><b>≈ Biraz</b> (sağa): tanıdık ama emin değilsin. Sık sorulur: ertesi gün, sonra en fazla 3 günde bir.</li>' +
-      '<li><b>✓ Kesin</b> (yukarı): bir daha sorulmaz. Yanlışlıkla bastıysan üstteki ↩ ile geri al.</li>' +
-      '<li>Emin değilsen karta dokunup cevaba bak; tekrar dokunursan kart geri döner.</li>' +
-      '<li>Tekrarda önce bugün en az sorulan, sonra en uzun süredir sorulmayan kelime gelir. Yeni kelimeler araya serpiştirilir; tekrar biriktikçe azalır.</li></ul></div>' +
-      (c.mast ? '<div class="row2"><button class="btn ghost small" data-act="check">Kesin bildiklerimi yokla<span class="sub">20 kart</span></button><button class="btn ghost small" data-act="mastlist">Kesin bildiklerim<span class="sub">' + c.mast + ' kelime</span></button></div>' : '') +
+      '<li><b>✗ Bilmiyorum</b> (sola): cevap bir an görünür. Kelime ilk turda tekrar gelmez; tur bitince öncelikli olur.</li>' +
+      '<li><b>≈ Biraz</b> (sağa): tanıdık ama emin değilsin. Tur bitince arada bir sorulur.</li>' +
+      '<li><b>✓ Kesin</b> (yukarı): ayrı listeye geçer, sen istemedikçe sorulmaz. Yanlış bastıysan üstteki ↩ ile geri al.</li>' +
+      '<li>Emin değilsen karta dokunup cevaba bak; tekrar dokunursan kart geri döner.</li></ul></div>' +
+      '<div class="panel"><div class="p-title">Sıralama</div><ul class="how">' +
+      '<li><b>İlk tur:</b> yalnızca hiç sorulmamış kelimeler, rastgele. Tekrar yok.</li>' +
+      '<li><b>Sonrası:</b> bilemediğin sayı bildiğinden ne kadar fazlaysa kelime o kadar sık gelir. Aynı kelime arasına 200 karta kadar başka kelime girer.</li></ul></div>' +
+      (c.mast ? '<div class="row2"><button class="btn ghost small" data-act="check">Kesinleri tekrar et<span class="sub">' + c.mast + ' kelime, rastgele</span></button><button class="btn ghost small" data-act="mastlist">Kesin listesi<span class="sub">gör, geri al</span></button></div>' : '') +
       '<div class="row3"><button class="btn ghost small" data-act="sound">' + (S.sound ? "🔊 Ses açık" : "🔇 Ses kapalı") + '</button>' +
       '<button class="btn ghost small" data-act="img">' + (S.img ? "🖼️ Görsel açık" : "🖼️ Görsel kapalı") + '</button>' +
       '<a class="btn ghost small" href="../">🏠 Ana sayfa</a></div>');
@@ -377,7 +370,7 @@
 
   function mastList() {
     var ids = seenIds().filter(function (id) { return WM[id].m; }).sort(function (a, b) { return (WM[b].s || 0) - (WM[a].s || 0); });
-    var h = '<h2>Kesin bildiklerim</h2><p>' + ids.length + ' kelime bir daha sorulmuyor. Tekrar sorulmasını istediğine dokun.</p><div class="panel">';
+    var h = '<h2>Kesin bildiklerim</h2><p>' + ids.length + ' kelime normal akışta sorulmuyor. Tekrar sorulmasını istediğine dokun.</p><div class="panel">';
     ids.slice(0, 400).forEach(function (id) { var w = BYID[id]; h += '<button class="wrow mrow" data-act="unmast" data-id="' + id + '"><span><b>' + esc(w.w) + '</b></span><em>' + esc(shortTr(w.t)) + '</em><i>↩</i></button>'; });
     h += '</div><button class="btn" data-act="menu">Geri</button>';
     showOv(h);
